@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>阿殊伐陀之下</title>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: "Microsoft JhengHei", Georgia, serif; }
+
+        /* ── LOGIN ── */
+        #login-screen {
+            background: #000; color: #888;
+            min-height: 100vh; display: flex;
+            justify-content: center; padding-top: 100px;
+        }
+        #login-inner { text-align: center; max-width: 520px; padding: 0 20px; }
+        .login-input {
+            background: #000; border: 1px solid #444; color: #00ffcc;
+            padding: 10px; text-align: center; outline: none;
+            letter-spacing: 2px; width: 280px; font-size: 1em; font-family: inherit;
+        }
+        .choice-btn {
+            background: #000; border: 1px solid #444; color: #888;
+            padding: 10px 20px; margin: 5px; cursor: pointer;
+            transition: 0.3s; font-family: inherit; font-size: 0.9em;
+        }
+        .choice-btn:hover { border-color: #800; color: #fff; background: #111; }
+        .system-msg { color: #800; font-size: 0.8em; margin-top: 10px; letter-spacing: 1px; }
+
+        /* 失敗者 / 網友 頁面 */
+        #result-screen {
+            background: #000; color: #888;
+            min-height: 100vh;
+            justify-content: center; padding-top: 80px;
+        }
+        #result-inner { width: 80%; max-width: 600px; animation: fadeIn 2s; }
+        @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+        details { margin-bottom: 15px; border-left: 2px solid #333; padding-left: 15px; }
+        summary { cursor: pointer; font-size: 1.1em; color: #bbb; list-style: none; outline: none; transition: 0.3s; padding: 5px; }
+        summary:hover { color: #fff; background: #111; }
+        .content-box { padding: 10px 0; line-height: 1.8; color: #d0d0d0; border-bottom: 1px solid #222; white-space: pre-wrap; }
+        .fake-text { color: #555; font-style: italic; margin-bottom: 10px; border-bottom: 1px solid #222; padding-bottom: 10px; }
+
+        /* ── FORUM ── */
+        #forum-screen { display: none; position: fixed; inset: 0; }
+        .forum-wrap { display: flex; height: 100%; font-family: Georgia, serif; color: #5C4B3A; animation: fadeIn 1.2s; }
+        .sidebar { width: 175px; min-width: 175px; background: #EDE4D6; border-right: 1px solid #D8C8B4; display: flex; flex-direction: column; }
+        .sidebar-logo { padding: 16px 16px 13px; border-bottom: 1px solid #D8C8B4; }
+        .sidebar-logo .s-title { font-size: 13px; font-weight: 700; color: #C4956A; line-height: 1.4; }
+        .sidebar-logo .s-sub { font-size: 11px; color: #9B8070; margin-top: 4px; }
+        #board-list { padding: 10px 8px; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+        .board-btn { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border: none; border-radius: 8px; font-family: Georgia, serif; font-size: 13px; cursor: pointer; margin-bottom: 2px; text-align: left; background: transparent; color: #5C4B3A; }
+        .board-btn.active { background: #E8D5C0; color: #C4956A; }
+        .sidebar-footer { padding: 8px; border-top: 1px solid #D8C8B4; }
+        .sidebar-btn { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 12px; border: none; border-radius: 8px; background: transparent; color: #9B8070; font-family: Georgia, serif; font-size: 12px; cursor: pointer; }
+        .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+        #board-header { padding: 12px 20px; border-bottom: 1px solid #D8C8B4; display: flex; align-items: center; gap: 8px; flex-shrink: 0; background: #F7F0E8; }
+        .content-area { flex: 1; position: relative; min-height: 0; overflow: hidden; }
+        #post-list { position: absolute; inset: 0; overflow-y: scroll; padding: 14px 20px; overscroll-behavior: contain; box-sizing: border-box; background: #F7F0E8; }
+        #settings-panel { display: none; position: absolute; inset: 0; z-index: 10; background: #F7F0E8; overflow-y: auto; overscroll-behavior: contain; }
+        #compose { padding: 11px 20px 13px; border-top: 1px solid #D8C8B4; background: #EDE4D6; flex-shrink: 0; }
+        .persona-pill { display: flex; align-items: center; gap: 5px; padding: 4px 10px 4px 7px; border-radius: 20px; cursor: pointer; font-family: Georgia, serif; font-size: 12px; white-space: nowrap; border: 1.5px solid transparent; background: transparent; }
+        .post-card { background: #fff; border-radius: 10px; border: 1px solid #D8C8B4; margin-bottom: 11px; }
+        .post-header { padding: 12px 15px 9px; display: flex; align-items: center; gap: 9px; }
+        .action-btn { background: none; border: none; cursor: pointer; font-family: Georgia, serif; }
+        .dots-btn { color: #B8A89A; font-size: 16px; padding: 2px 5px; border-radius: 4px; }
+        .e-btn { background: #F5EDE0; border: none; border-radius: 5px; padding: 3px 7px; cursor: pointer; font-size: 12px; color: #9B7A5A; }
+        .d-btn { background: #F5E0E0; border: none; border-radius: 5px; padding: 3px 7px; cursor: pointer; font-size: 12px; color: #B06060; }
+        .reply-ref { margin: 4px 0 5px; padding: 4px 8px; background: #F0E8DC; border-radius: 0 4px 4px 0; font-size: 11px; color: #7A6A5A; }
+        .primary-btn { background: #C4956A; border: none; color: #fff; border-radius: 20px; padding: 8px 16px; cursor: pointer; font-family: Georgia, serif; font-size: 13px; font-weight: 600; }
+        .f-textarea { border: 1px solid #D8C8B4; border-radius: 8px; padding: 8px 12px; font-family: Georgia, serif; font-size: 14px; background: #fff; color: #5C4B3A; resize: none; outline: none; line-height: 1.6; }
+        .empty-msg { text-align: center; color: #9B8070; padding: 50px 0; font-size: 13px; line-height: 2.2; }
+
+        .board-btn { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+        .menu-btn { display: none; background: none; border: none; font-size: 20px; color: #9B8070; cursor: pointer; padding: 0 6px 0 0; line-height: 1; }
+        #drawer-backdrop { display: none; position: fixed; inset: 0; background: rgba(60,45,30,0.35); z-index: 40; }
+        html, body { height: 100%; }
+        body.forum-open { overflow: hidden; overscroll-behavior: none; }
+        @media (max-width: 700px) {
+            .menu-btn { display: inline-block; }
+            .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: 230px; min-width: 230px; z-index: 50; transform: translateX(-100%); transition: transform 0.25s ease; }
+            body.drawer-open .sidebar { transform: none; }
+            body.drawer-open #drawer-backdrop { display: block; }
+            #board-header { padding: 10px 12px; }
+            #post-list { padding: 10px 12px; }
+            #compose { padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); }
+            #compose .hint { display: none; }
+            #persona-pills { flex-wrap: nowrap !important; overflow-x: auto; min-width: 0; flex: 1; }
+            .persona-pill { flex-shrink: 0; }
+        }
+        .loading-overlay { position: fixed; inset: 0; background: #000; color: #00ffcc; display: flex; align-items: center; justify-content: center; font-size: 1.1em; letter-spacing: 3px; z-index: 999; transition: opacity 0.8s; }
+
+        #answer-zone { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; max-width: 520px; margin: 0 auto; }
+        #answer-zone .hint { width: 100%; color: #555; font-size: 0.8em; margin-bottom: 8px; }
+        .login-input { max-width: 80vw; }
+        .choice-btn.sel { border-color: #00ffcc; color: #00ffcc; }
+        .choice-btn.crimson, #question-text.crimson { color: #b3001b; }
+        .choice-btn.crimson { border-color: #5a0010; }
+        .choice-btn.crimson:hover { color: #ff2a45; border-color: #b3001b; }
+        .pick { background: #000; border: 1px solid #444; color: #00ffcc; padding: 8px 6px; margin: 4px; font-family: inherit; font-size: 1em; outline: none; }
+        .pick-label { color: #666; font-size: 0.85em; margin-right: 6px; }
+    </style>
+</head>
+<body>
+
+<div class="loading-overlay" id="loader">正在連線…</div>
+
+<!-- LOGIN -->
+<div id="login-screen" style="display:none;">
+    <div id="login-inner">
+        <p id="prompt-text" style="margin-bottom:20px;font-size:1.2em;letter-spacing:3px;">METAMORPHOSIS IN THE THALASSA</p>
+        <div id="stage-input">
+            <input class="login-input" type="text" id="passkey" placeholder="此處所記之人名為？" onkeydown="if(event.key==='Enter')submitFirst()">
+            <div><button class="choice-btn" style="margin-top:14px;" onclick="submitFirst()">確認</button></div>
+        </div>
+        <div id="stage-choices" style="display:none;margin-top:20px;">
+            <p id="question-text" style="margin-bottom:15px;color:#aaa;line-height:1.8;"></p>
+            <div id="answer-zone"></div>
+        </div>
+        <p id="error-msg" class="system-msg" style="margin-top:15px;"></p>
+    </div>
+</div>
+
+<!-- RESULT (失敗者 / 網友 / 誤導) -->
+<div id="result-screen" style="display:none;">
+    <div id="result-inner">
+        <h2 id="result-title" style="color:#bbb;font-weight:normal;letter-spacing:2px;margin-bottom:20px;"></h2>
+        <hr style="border:0;border-top:1px solid #333;margin-bottom:30px;">
+        <div id="result-content"></div>
+    </div>
+</div>
+
+<!-- FORUM -->
+<div id="forum-screen">
+    <div class="forum-wrap" onclick="closeMenu()">
+        <div id="drawer-backdrop" onclick="closeDrawer()"></div>
+        <div class="sidebar">
+            <div class="sidebar-logo">
+                <div class="s-title">✦ 阿殊伐陀之下</div>
+                <div class="s-sub">流溢匯聚之所</div>
+            </div>
+            <div id="board-list"></div>
+            <div class="sidebar-footer">
+                <button class="sidebar-btn" onclick="openSettings(event)">⚙ 身份管理</button>
+            </div>
+        </div>
+        <div class="main">
+            <div id="board-header"></div>
+            <div class="content-area">
+                <div id="post-list"></div>
+                <div id="settings-panel"></div>
+            </div>
+            <div id="compose">
+                <div style="display:flex;gap:6px;margin-bottom:8px;align-items:center;">
+                    <span style="font-size:11px;color:#9B8070;white-space:nowrap;">身份：</span>
+                    <div id="persona-pills" style="display:flex;gap:5px;flex-wrap:wrap;"></div>
+                </div>
+                <div style="display:flex;gap:8px;align-items:flex-end;">
+                    <textarea id="draft" class="f-textarea" rows="2" placeholder="發表新文章…" style="flex:1;min-width:0;" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey))submitPost()"></textarea>
+                    <button class="primary-btn" onclick="submitPost()">發文</button>
+                </div>
+                <div class="hint" style="font-size:11px;color:#9B8070;margin-top:4px;text-align:right;">Ctrl+Enter 送出</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ══ FIREBASE ══
+const firebaseConfig = {
+    apiKey: "AIzaSyC66BaTbFF1-88PZ2kPsrPsjeV0Aeoys6s",
+    authDomain: "asvattha-c1a15.firebaseapp.com",
+    projectId: "asvattha-c1a15",
+    storageBucket: "asvattha-c1a15.firebasestorage.app",
+    messagingSenderId: "492956830767",
+    appId: "1:492956830767:web:05f80b57108dca08ae0ada"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+window.addEventListener('load', () => {
+    setTimeout(() => {
+        const loader = document.getElementById('loader');
+        loader.style.opacity = '0';
+        setTimeout(() => {
+            loader.style.display = 'none';
+            document.getElementById('login-screen').style.display = 'flex';
+            document.getElementById('passkey').focus();
+        }, 800);
+    }, 600);
+});
+
+// ══ PUZZLE ══
+const DECOY_FILES = [
+    {
+        title: "▶ 概述",
+        content: "現象為一具備高度智能之無形實體，自稱為「蔡昕」。據現象自身的主張顯示，該名稱與現象之自我認知（涉及「光」、「輪迴」等概念）有高度連結。\n於████/██/██之詢問程序中，審訊員嘗試追溯現象更名前之原始身分。現象隨即產生強烈認知波動並引發收容失效，導致現場所有知情人員死亡。\n推測此舊名可能與現象的過往有關。\n自上述事件後現象的敵對與殺戮傾向有明顯上升，舊庭中央立即頒布軍令申明：根據中央指令 [2935148951149]，拉普蘭地區已劃定為禁入區域。非隸屬R-19特別行動組之人員嚴禁接觸項目或進入該區域。"
+    },
+    {
+        title: "▶ 異象收容地點：",
+        content: "01000110001100110011011010010111000101101001011000010110011001110011001101110010011001000101001101110100010110010101010101100110100101010100011001110111011001000011011001110101011001110100011110010101010001100001011010010111011101100001011001010010010001000011（無法收容）\n01000110001101000011000101000110001110010011011001011000011010010110011001100110011100110010011001100100010100110111010000100010010000100110000101100111000101101001011000010110010001000110100101110011011101000111001001101001011000110111010000100010010001100101011101110101010001100001011010010111000001100101011010010100001101101001011101000111100100100010010101000110000101101001011101110110000101100010001001010010010001000011（無法收容）\n01000110001100010011001100110001010001100011000100110110001101000100100001110101011001101001011001010011011101000010001001011000011010010110011110010110100101000100011010010111001101110100011100100110100101100011011101000010001001010100011000010110100101110000011001010110100100100100001101101001011101000111100100100010010101000110000101101001011101110110000101100010001001010010010001000011（無法收容）\nINTERNET（無法收容）\nSwedish Lapland Frostvik"
+    },
+    {
+        title: "▶ 評估",
+        content: "由於【太陽】招致災禍相當頻繁，追捕與致其癱瘓皆相當困難，甚至有【太陽】突發暴走血洗舊庭的風險，因此【太陽】應關押於拉普蘭地區。舊庭將盡全力阻止方圓600公里範圍內的一切土地開發行為。"
+    },
+    {
+        title: "▶ 特別備注",
+        content: "舊庭中央檔案館對舊庭討伐【太陽】的原因有完整記錄：\n追捕動機：\n舊庭針對【太陽】之追緝行動，核心原因在於：該現象持有超越物質世界定義之極高位階權能，其存在對維次時空全體之存在構成最高等級威脅。\n權能一：〚創造〛\n首次災害紀錄可具體追溯至 2022 年（造成該紀錄之具體因果尚在核實）。\n觀察指出，該實體之情緒波動曾誘發次空間［糾纏星系］之生成，在數年後又強行將該世界拔擢接入物質世界。\n此種將虛數維度物質化之能力被舊庭定義為〚創造〛，疑似與其人形顯化體之過往經歷具備深層連結。\n權能二：〚時空干涉〛\n該實體具備預知未來趨勢與回溯時間之能力。\n研究顯示，其常藉由特定媒介（如：塔羅牌組）計算未來變項。若未來走向符合其定義之「悲劇」樣態，該實體將啟動大規模時空重置。\n據此推估，當前物質世界已處於數兆次循環之輪迴結構中。\n權能三：〚大規模心智干預〛\n該實體可透過深度心理暗示對大量個體進行同步控管。\n此干預行為具有高效、廣域且無明顯副作用之特徵，導致受影響區域之社會結構極易發生瞬間瓦解。"
+    }
+];
+
+// ════ 名稱表（第一題可輸入的名字，比對時忽略大小寫與多餘空白）════
+const NAME_FAIL  = ['蔡嫻寶'];
+const NAME_INTRO = ['蔡昕','Tsai Xin','Xin Tsai','徹音望','徹音','扯因','目見吾','木劍五','木劍','Sophia','Sophia Tsai'];
+const NAME_TRUE  = ['薩斐黎椏','薩斐黎椏 謁厄赫托','薩非莉亞','Sophilia Arrheto'];
+const NAME_ME    = ['我'];
+const NAME_EVA   = '蔡昕';   // 伊法專屬路線只認這一個名字
+
+// ════ 題庫區（可直接在 GitHub 上編輯這一段）════
+// type：single 單選／multi 多選（要全對）／text 簡答／date 日期（年月日各兩位）／pin 四位數字
+// ans ：single=正解文字／multi=正解文字陣列／text=可接受答案陣列／date='YYMMDD'／pin='dddd'
+// 選項順序每次作答時隨機，題目順序固定。
+const SORRY = '……對不起，我說了假話。';
+
+// 主線題庫（第 2 題到第 17 題；第 1 題是名字輸入）
+const MAIN = [
+    { id:'who', type:'single', q:'你是誰？', opts:['你','我','他','他們','沒有人'], ans:'沒有人' },
+    { id:'what', type:'single', q:'你是何物？', opts:['恆常存在的燈塔','無法寬恕的濯曜羅','自我的君主與導演','奇點','存在並無時態'], ans:'存在並無時態' },
+    { id:'abyss', type:'single', q:'海淵之中有沉滯流溢，謁陀羅與聖子甦生之後，今幾位本身存於倒懸識樹下？', opts:['1位','2位','3位','無量那由他不可數'], ans:'1位' },
+    { id:'gold', type:'single', q:'金紅之女的名是？', opts:['能面','悲劇','弗朗明戈','默劇','魔術'], ans:'悲劇' },
+    { id:'gaze', type:'multi', q:'何者奪下智者的目光？', opts:['魚的魔術','愛在死亡之後','逆著生命走','我認為這是最接近的樣子','千早愛音的土撥鼠之日'], ans:['魚的魔術','愛在死亡之後','逆著生命走','我認為這是最接近的樣子','千早愛音的土撥鼠之日'] },
+    { id:'safe', type:'pin', q:'保險箱的密碼是？', ans:'1204' },
+    { id:'meaning', type:'single', q:'請選出以下詞語中，至少涵蓋三種含義的選項。', opts:['黑潮','維度','海淵','糾纏','空無'], ans:'黑潮' },
+    { id:'unstable', type:'single', q:'什麼東西是不穩定的？', opts:['伺服器','代碼','情感','網路'], ans:'伺服器' },
+    { id:'sins', type:'multi', q:'我們有何種罪行？', opts:['色慾','暴食','貪婪','怠惰','憤怒','嫉妒','傲慢'], ans:['色慾','暴食','貪婪','怠惰','憤怒','嫉妒','傲慢'] },
+    { id:'virtues', type:'multi', q:'我們有何種美德？', opts:['貞潔','節制','慷慨','勤勉','忍耐','寬容','謙卑'], ans:['貞潔','節制','慷慨','勤勉','忍耐','寬容','謙卑'] },
+    { id:'xmas', type:'date', q:'聖誕節是什麼時候？', ans:'261122' },
+    { id:'ribs', type:'text', q:'你有幾根肋骨？', ans:['23'] },
+    { id:'dodder', type:'single', q:'不存在的菟絲子纏繞在何處？', opts:['拇指','食指','中指','環指','小指'], ans:'小指' },
+    { id:'what2', type:'single', q:'你是何物？', opts:['普洛帝亞','沼澤薊','百慕達奶油花','冰島罌粟'], ans:'普洛帝亞' },
+    { id:'concept', type:'single', q:'與之相關的概念？', opts:['三位一體','忒修斯之船','洞穴寓言','延異視閾','存在先於本質'], ans:'三位一體' },
+    { id:'where', type:'single', q:'我在哪裡？', opts:['台灣-新北','瑞典-拉普蘭','澳洲-伯斯','中國-西藏','世界中心。'], ans:'瑞典-拉普蘭' }
+];
+
+// 「謊言者」專屬題庫（伊法路線，在主線第 17 題選伯斯後開啟）
+const LIAR = [
+    { type:'date', q:'你的生日是？', ans:'090818' },
+    { type:'text', q:'你的姓名是？', ans:['Dnka lams'] },
+    { type:'single', q:'你要往哪裡去？', opts:['伯斯','地球儀','圖書館','輪盤','窄門'], ans:'伯斯' },
+    { type:'single', q:'你想待在這裡嗎？', html:'你想待在<span style="color:#c00">這裡</span>嗎？', opts:['是','否'], ans:'是' },
+    { type:'single', q:'請作出真實回答。', opts:['我想和你待在一起。',SORRY], ans:'我想和你待在一起。', final:true },
+    { type:'single', q:'請作出真實回答。', opts:['我想和你待在一起。',SORRY], ans:'我想和你待在一起。', final:true },
+    { type:'single', q:'請作出真實回答。', opts:['我想和你待在一起。',SORRY], ans:'我想和你待在一起。', final:true }
+];
+
+// 「我」特殊題庫（論壇路徑：第一題「我」＋第二題「你」）
+function buildSpecial() {
+    const list = [];
+    for (let i = 1; i <= 24; i++) list.push({ type:'single', q:'你想活下去嗎？', opts:['想','不想'], ans:'想', crimson: i >= 17 });
+    list.push({ type:'single', q:'你的瞳色是什麼樣的？', opts:['黑色','棕色','紅色','金色','盲眼'], ans:'棕色' });
+    list.push({ type:'text', q:'正義，飛翔，自由。那麼你的名是？', ans:['Elpisaldrinn'] });
+    return list;
+}
+
+// ════ 進度記錄（存在各人自己的瀏覽器；換裝置或清除資料會歸零）════
+const Progress = {
+    key: 'ashv_progress_v1',
+    load() { try { return JSON.parse(localStorage.getItem(this.key)) || { endings: [], flags: {} }; } catch (e) { return { endings: [], flags: {} }; } },
+    save(p) { try { localStorage.setItem(this.key, JSON.stringify(p)); } catch (e) {} },
+    markEnding(k) { const p = this.load(); if (!p.endings.includes(k)) { p.endings.push(k); this.save(p); } },
+    setFlag(k, v) { const p = this.load(); p.flags[k] = v === undefined ? true : v; this.save(p); }
+};
+
+// ════ 工具 ════
+function norm(s) { return String(s).normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function isCorrect(q, v) {
+    if (q.type === 'multi') return [...v].sort().join('|') === [...q.ans].sort().join('|');
+    if (q.type === 'text') return q.ans.map(norm).includes(norm(v));
+    return v === q.ans;
+}
+function classify(v) {
+    const n = norm(v), has = l => l.map(norm).includes(n);
+    if (has(NAME_FAIL)) return 'fail';
+    if (has(NAME_ME)) return 'me';
+    if (has(NAME_TRUE)) return 'true';
+    if (has(NAME_INTRO)) return 'intro';
+    return null;
+}
+
+// ════ 畫面：出題 ════
+function renderQuestion(q, level, cb) {
+    document.getElementById('stage-input').style.display = 'none';
+    document.getElementById('stage-choices').style.display = 'block';
+    document.getElementById('error-msg').innerText = '';
+    document.getElementById('prompt-text').innerText = 'VERIFICATION LEVEL ' + level;
+    const qt = document.getElementById('question-text');
+    if (q.html) qt.innerHTML = q.html; else qt.textContent = q.q;
+    qt.classList.toggle('crimson', !!q.crimson);
+    const zone = document.getElementById('answer-zone');
+    zone.innerHTML = '';
+    const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const confirmBtn = fn => { const b = mk('button', 'choice-btn', '確認'); b.onclick = fn; return b; };
+    const warn = t => { document.getElementById('error-msg').innerText = t; };
+
+    if (q.type === 'single') {
+        shuffle(q.opts).forEach(t => {
+            const b = mk('button', 'choice-btn' + (q.crimson ? ' crimson' : ''), t);
+            b.onclick = () => cb(t);
+            zone.appendChild(b);
+        });
+    } else if (q.type === 'multi') {
+        zone.appendChild(mk('p', 'hint', '（可複選）'));
+        const chosen = new Set();
+        shuffle(q.opts).forEach(t => {
+            const b = mk('button', 'choice-btn', t);
+            b.onclick = () => { if (chosen.has(t)) { chosen.delete(t); b.classList.remove('sel'); } else { chosen.add(t); b.classList.add('sel'); } };
+            zone.appendChild(b);
+        });
+        const row = mk('div'); row.style.width = '100%';
+        row.appendChild(confirmBtn(() => { if (!chosen.size) { warn('請至少選擇一項。'); return; } cb([...chosen]); }));
+        zone.appendChild(row);
+    } else if (q.type === 'text') {
+        const inp = mk('input', 'login-input'); inp.type = 'text'; inp.placeholder = '在此輸入回答';
+        const go = () => { if (!inp.value.trim()) return; cb(inp.value); };
+        inp.onkeydown = e => { if (e.key === 'Enter') go(); };
+        zone.appendChild(inp);
+        const row = mk('div'); row.style.width = '100%'; row.style.marginTop = '12px';
+        row.appendChild(confirmBtn(go));
+        zone.appendChild(row);
+        setTimeout(() => inp.focus(), 50);
+    } else if (q.type === 'date' || q.type === 'pin') {
+        const sels = [];
+        const addSel = (label, values) => {
+            const wrap = mk('span');
+            if (label) wrap.appendChild(mk('span', 'pick-label', label));
+            const sel = mk('select', 'pick');
+            const blank = mk('option', '', '--'); blank.value = ''; sel.appendChild(blank);
+            values.forEach(v => { const o = mk('option', '', v); o.value = v; sel.appendChild(o); });
+            wrap.appendChild(sel); zone.appendChild(wrap); sels.push(sel);
+        };
+        const pad = (a, b) => { const r = []; for (let i = a; i <= b; i++) r.push(String(i).padStart(2, '0')); return r; };
+        if (q.type === 'date') { zone.appendChild(mk('p', 'hint', '年／月／日（各兩位數）')); addSel('年', pad(0, 99)); addSel('月', pad(1, 12)); addSel('日', pad(1, 31)); }
+        else { for (let i = 0; i < 4; i++) addSel('', ['0','1','2','3','4','5','6','7','8','9']); }
+        const row = mk('div'); row.style.width = '100%'; row.style.marginTop = '12px';
+        row.appendChild(confirmBtn(() => { const v = sels.map(x => x.value); if (v.some(x => x === '')) { warn('請完成所有欄位。'); return; } cb(v.join('')); }));
+        zone.appendChild(row);
+    }
+}
+
+// ════ 流程狀態 ════
+const S = { group: null, entry: '', q1Wrong: false, results: [], q17: null, idx: 0, list: null, liarWrong: false };
+
+function submitFirst() {
+    const val = document.getElementById('passkey').value;
+    document.getElementById('error-msg').innerText = '';
+    const g = classify(val);
+    if (!g) { document.getElementById('error-msg').innerText = '查無此人，請重試。'; return; }
+    if (g === 'fail') { showEnding('failure'); return; }
+    S.group = g; S.entry = norm(val); S.results = []; S.q17 = null; S.idx = 0;
+    S.q1Wrong = (g === 'me');   // 填「我」卻沒在第二題選「你」，就等於第一題答錯
+    runMain();
+}
+
+// ── 主線 ──
+function runMain() {
+    if (S.idx >= MAIN.length) { resolveMain(); return; }
+    const q = MAIN[S.idx];
+    renderQuestion(q, S.idx + 2, v => {
+        if (q.id === 'who' && S.group === 'me' && v === '你') { startSpecial(); return; }
+        S.results.push(isCorrect(q, v));
+        if (q.id === 'where') S.q17 = v;
+        S.idx++; runMain();
+    });
+}
+
+function resolveMain() {
+    const lastOk = S.results[S.results.length - 1];
+    const allBut17 = !S.q1Wrong && S.results.slice(0, -1).every(Boolean);
+    const all = allBut17 && lastOk;
+    if (S.entry === norm(NAME_EVA) && allBut17 && S.q17 === '澳洲-伯斯') { startLiar(); return; }
+    if (S.group === 'true' && all) { showEnding('close'); return; }
+    if (S.group === 'intro' && all) { showEnding('cheat'); return; }   // 用常見名字卻全對：視為作弊
+    showEnding('intro');   // 其餘一律先進自介結局
+}
+
+// ── 謊言者題庫（伊法）──
+function startLiar() { S.list = LIAR; S.idx = 0; S.liarWrong = false; runLiar(); }
+function runLiar() {
+    if (S.idx >= S.list.length) { showEnding(S.liarWrong ? 'intro' : 'eva'); return; }
+    const q = S.list[S.idx];
+    renderQuestion(q, S.idx + 1, v => {
+        if (q.final && v === SORRY) { showEnding('failure'); return; }
+        if (!isCorrect(q, v)) S.liarWrong = true;
+        S.idx++; runLiar();
+    });
+}
+
+// ── 「我」特殊題庫（論壇）──
+function startSpecial() { S.list = buildSpecial(); S.idx = 0; runSpecial(); }
+function runSpecial() {
+    if (S.idx >= S.list.length) { enterForum(); return; }
+    const q = S.list[S.idx];
+    renderQuestion(q, S.idx + 1, v => {
+        if (!isCorrect(q, v)) { showVerifyFail(); return; }
+        S.idx++; runSpecial();
+    });
+}
+
+function enterForum() {
+    Progress.setFlag('forum_entered');
+    document.getElementById('login-screen').style.display = 'none';
+    document.getElementById('forum-screen').style.display = 'block';
+    document.body.classList.add('forum-open');
+    initForum();
+}
+
+// ════ 結局頁（內容都是佔位，之後替換）════
+function detailsHtml(title, body, open) {
+    return `<details ${open ? 'open' : ''} style="margin-bottom:15px;border-left:2px solid #333;padding-left:15px;">
+        <summary style="cursor:pointer;font-size:1em;color:#bbb;list-style:none;padding:5px;">▶ ${title}</summary>
+        <div style="padding:10px 0;line-height:1.9;color:#888;border-bottom:1px solid #222;white-space:pre-wrap;font-size:0.9em;">${body}</div></details>`;
+}
+function placeholderHtml(label) { return `<div style="color:#888;line-height:1.8;font-style:italic;">（${label}內容，待填充）</div>`; }
+
+const ENDINGS = {
+    failure: { title: 'FATAL ERROR: IDENTITY CONFLICT\nTHE CORPSE ENDING.', color: '#800',
+        html: () => `<div style="color:#888;line-height:1.8;">持有此名字的人已在時間的洪流中溺斃。<br>你所尋找的對象拒絕與「故人」交談。</div>` },
+    intro:   { title: '權限防禦已解除。', color: '#bbb',
+        html: () => detailsHtml('THE MINUET ENDING.', '小步舞曲。', true) + detailsHtml('Again and again I sigh......') + detailsHtml('終究無法墜入虛空。') },
+    close:   { title: '摯友結局', color: '#bbb', html: () => placeholderHtml('摯友結局') },
+    eva:     { title: 'THE SLOW WALTZ ENDING.', color: '#bbb', html: () => placeholderHtml('一切都已不再需要言語。') },
+    cheat:   { title: '作弊者結局', color: '#800', html: () => placeholderHtml('作弊者結局（恐怖音樂與塗改 CG 之後再做）') },
+    proud:   { title: 'IN HODIERNO FIXUS MANET……', color: '#555',   // 傲慢結局：觸發條件還沒定，目前走不到
+        html: () => DECOY_FILES.map(f => `<details style="margin-bottom:15px;border-left:2px solid #333;padding-left:15px;">
+            <summary style="cursor:pointer;font-size:1em;color:#777;list-style:none;padding:5px;">${f.title}</summary>
+            <div style="padding:10px 0;line-height:1.9;color:#555;border-bottom:1px solid #1a1a1a;white-space:pre-wrap;font-size:0.9em;">${f.content}</div></details>`).join('') }
+};
+
+function showEnding(key) {
+    const e = ENDINGS[key];
+    Progress.markEnding(key);
+    document.getElementById('login-screen').style.display = 'none';
+    document.getElementById('error-msg').innerText = '';
+    const rs = document.getElementById('result-screen');
+    rs.style.display = 'flex';
+    const title = document.getElementById('result-title');
+    title.innerText = e.title; title.style.color = e.color;
+    document.getElementById('result-content').innerHTML = e.html();
+}
+
+function showVerifyFail() {   // 特殊題庫答錯：微恐驗證失敗畫面（目前是佔位，之後依參考重做）
+    Progress.setFlag('verify_failed');
+    document.getElementById('login-screen').style.display = 'none';
+    const rs = document.getElementById('result-screen');
+    rs.style.display = 'flex';
+    const title = document.getElementById('result-title');
+    title.innerText = 'VERIFICATION FAILED'; title.style.color = '#a00';
+    document.getElementById('result-content').innerHTML = placeholderHtml('驗證失敗畫面');
+}
+
+// ══ FORUM ══
+const DEFAULT_PERSONAS = [
+    {id:'p1',name:'八目門王女',color:'#A05882'},
+    {id:'p2',name:'示昕光',color:'#C4956A'},
+    {id:'p3',name:'祭晦明',color:'#6B7FA0'},
+    {id:'p4',name:'缶木',color:'#7A9470'},
+];
+const DEFAULT_BOARDS = [
+    {id:'b1',name:'日常碎語',icon:'☁'},
+    {id:'b2',name:'深夜想法',icon:'◐'},
+    {id:'b3',name:'世界觀筆記',icon:'✧'},
+];
+
+let P=[], boards=[], posts=[];
+let curBoard=null, curPersona=null;
+let expanded=new Set(), replyTargets={}, replyCache={};
+let editingBoard=null, openMenu=null, editingPost=null, editingReply=null;
+let unsubPosts=null;
+
+async function initForum() {
+    try {
+        const snap=await db.collection('settings').doc('config').get();
+        if (snap.exists) { const d=snap.data(); P=d.personas||DEFAULT_PERSONAS; boards=d.boards||DEFAULT_BOARDS; }
+        else { P=DEFAULT_PERSONAS; boards=DEFAULT_BOARDS; await db.collection('settings').doc('config').set({personas:P,boards:boards}); }
+    } catch(e) { P=DEFAULT_PERSONAS; boards=DEFAULT_BOARDS; }
+    curBoard=boards[0]; curPersona=P[0];
+    renderBoards(); renderHeader(); renderPills(); listenToPosts();
+}
+
+async function saveSettings() { try { await db.collection('settings').doc('config').set({personas:P,boards:boards}); } catch(e){} }
+
+function listenToPosts() {
+    if(unsubPosts)unsubPosts();
+    unsubPosts=db.collection('posts').orderBy('createdAt','desc').onSnapshot(snap=>{
+        posts=snap.docs.map(d=>({id:d.id,...d.data(),replies:[]}));
+        renderPosts();
+    });
+}
+async function loadReplies(postId) {
+    const snap=await db.collection('posts').doc(postId).collection('replies').orderBy('createdAt','asc').get();
+    return snap.docs.map(d=>({id:d.id,...d.data()}));
+}
+
+function gP(id){return P.find(x=>x.id===id)||P[0];}
+function tAgo(ts){
+    if(!ts)return'剛剛';
+    const d=ts.toDate?ts.toDate():new Date(ts);
+    const m=Math.floor((Date.now()-d.getTime())/60000);
+    if(m<1)return'剛剛';if(m<60)return m+'分鐘前';
+    const h=Math.floor(m/60);return h<24?h+'小時前':Math.floor(h/24)+'天前';
+}
+function avH(p,sz){sz=sz||26;return `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${p.color}22;border:${sz>26?2:1.5}px solid ${p.color};display:flex;align-items:center;justify-content:center;font-size:${sz>26?13:10}px;color:${p.color};flex-shrink:0;">✦</div>`;}
+
+function openMenuFor(e,postId,replyId){e.stopPropagation();const ri=replyId||null;const same=openMenu&&openMenu.postId===postId&&openMenu.replyId===ri;openMenu=same?null:{postId,replyId:ri};renderPosts();}
+function closeMenu(){if(!openMenu)return;openMenu=null;renderPosts();}
+function dotsSec(postId,replyId){
+    const ri=replyId||null;const open=openMenu&&openMenu.postId===postId&&openMenu.replyId===ri;
+    const eb=replyId?`<button class="e-btn" onclick="startEditReply('${postId}','${replyId}')">✎</button><button class="d-btn" onclick="deleteReply('${postId}','${replyId}')">✕</button>`:`<button class="e-btn" onclick="startEditPost('${postId}')">✎</button><button class="d-btn" onclick="deletePost('${postId}')">✕</button>`;
+    return `<div style="display:flex;align-items:center;gap:3px;margin-left:auto;" onclick="event.stopPropagation()">${open?eb:''}<button class="dots-btn action-btn" onclick="openMenuFor(event,'${postId}',${replyId?`'${replyId}'`:'null'})">⋯</button></div>`;
+}
+
+function renderBoards(){
+    document.getElementById('board-list').innerHTML=boards.map(b=>{
+        if(editingBoard===b.id)return`<div style="display:flex;align-items:center;gap:4px;margin:2px 0;padding:4px 6px;"><span>${b.icon}</span><input id="bedit-${b.id}" value="${b.name}" onblur="saveBoardName('${b.id}')" onkeydown="if(event.key==='Enter')saveBoardName('${b.id}')" style="flex:1;border:1px solid #C4956A;border-radius:5px;padding:3px 6px;font-family:Georgia,serif;font-size:13px;background:#fff;color:#5C4B3A;outline:none;min-width:0;"/></div>`;
+        const act=curBoard&&curBoard.id===b.id;
+        return`<button class="board-btn ${act?'active':''}" onclick="selBoard('${b.id}')" ondblclick="startEditBoard('${b.id}')" ontouchstart="bLP('${b.id}')" ontouchend="bLPcancel()" ontouchmove="bLPcancel()" oncontextmenu="return false" title="雙擊或長按編輯"><span>${b.icon}</span><span>${b.name}</span></button>`;
+    }).join('');
+    if(editingBoard)setTimeout(()=>{const el=document.getElementById('bedit-'+editingBoard);if(el){el.focus();el.select();}},30);
+}
+function startEditBoard(id){editingBoard=id;renderBoards();}
+function saveBoardName(id){const el=document.getElementById('bedit-'+id);if(el&&el.value.trim()){const b=boards.find(x=>x.id===id);if(b){b.name=el.value.trim();if(curBoard.id===id)curBoard=b;}}editingBoard=null;renderBoards();renderHeader();saveSettings();}
+function renderHeader(){if(!curBoard)return;const n=posts.filter(p=>p.boardId===curBoard.id).length;document.getElementById('board-header').innerHTML=`<button class="menu-btn" onclick="toggleDrawer(event)" aria-label="版塊選單">☰</button><span style="font-size:15px;">${curBoard.icon}</span><span style="font-size:15px;font-weight:600;">${curBoard.name}</span><span style="color:#9B8070;font-size:12px;">— ${n} 則</span>`;}
+function renderPills(){document.getElementById('persona-pills').innerHTML=P.map(p=>`<button class="persona-pill" onclick="selP('${p.id}')" style="border-color:${curPersona&&curPersona.id===p.id?p.color:p.color+'66'};background:${curPersona&&curPersona.id===p.id?p.color+'22':'transparent'};color:${p.color};font-weight:${curPersona&&curPersona.id===p.id?700:400};">✦ ${p.name}</button>`).join('');}
+
+function renderReplyHtml(r,post,allReplies){
+    const p=gP(r.personaId);const ref=r.replyToId?allReplies.find(x=>x.id===r.replyToId):null;const refP=ref?gP(ref.personaId):null;
+    const isEd=editingReply&&editingReply.postId===post.id&&editingReply.replyId===r.id;
+    return`<div style="padding:9px 14px 8px ${r.replyToId?'26px':'14px'};border-bottom:1px solid #EDE4D6;display:flex;gap:8px;">${avH(p,22)}<div style="flex:1;min-width:0;"><div style="display:flex;align-items:center;"><span style="font-weight:700;color:${p.color};font-size:12px;">${p.name}</span><span style="color:#9B8070;font-size:11px;margin-left:5px;">${tAgo(r.createdAt)}</span>${dotsSec(post.id,r.id)}</div>${ref?`<div class="reply-ref" style="border-left:2px solid ${refP.color};">↩ <span style="color:${refP.color};font-weight:600;">${refP.name}</span>：「${ref.content.slice(0,22)}${ref.content.length>22?'…':''}」</div>`:''} ${isEd?`<textarea id="er-${r.id}" rows="2" class="f-textarea" style="width:100%;box-sizing:border-box;border-color:#C4956A;margin-top:4px;">${r.content}</textarea><div style="display:flex;gap:6px;margin-top:5px;"><button onclick="saveReplyEdit('${post.id}','${r.id}')" class="primary-btn" style="border-radius:6px;padding:4px 12px;font-size:12px;">儲存</button><button onclick="cancelReplyEdit()" style="background:none;border:1px solid #D8C8B4;border-radius:6px;padding:4px 12px;cursor:pointer;font-family:Georgia,serif;font-size:12px;color:#9B8070;">取消</button></div>`:`<div style="font-size:13px;line-height:1.65;margin-top:2px;">${r.content}</div><button class="action-btn" onclick="setRT('${post.id}','${r.id}')" style="color:#B8A89A;font-size:11px;padding:3px 0 0;margin-top:1px;">回覆</button>`}</div></div>`;
+}
+
+function renderPostHtml(post){
+    const p=gP(post.personaId);const exp=expanded.has(post.id);const replies=replyCache[post.id]||[];
+    const rt=replyTargets[post.id]||null;const rtR=rt?replies.find(r=>r.id===rt):null;const rtP=rtR?gP(rtR.personaId):null;
+    const isEd=editingPost===post.id;
+    const contentArea=isEd?`<div style="padding:0 15px 11px;"><textarea id="ep-${post.id}" rows="4" class="f-textarea" style="width:100%;box-sizing:border-box;border-color:#C4956A;">${post.content}</textarea><div style="display:flex;gap:6px;margin-top:6px;"><button onclick="savePostEdit('${post.id}')" class="primary-btn" style="border-radius:8px;padding:5px 14px;font-size:13px;">儲存</button><button onclick="cancelPostEdit()" style="background:none;border:1px solid #D8C8B4;border-radius:8px;padding:5px 14px;cursor:pointer;font-family:Georgia,serif;font-size:13px;color:#9B8070;">取消</button></div></div>`:`<div style="padding:0 15px 11px;font-size:14px;line-height:1.75;">${post.content}</div>`;
+    const repliesHtml=exp?replies.map(r=>renderReplyHtml(r,post,replies)).join(''):'';
+    return`<div class="post-card"><div class="post-header" onclick="event.stopPropagation()">${avH(p,28)}<div><span style="font-weight:700;color:${p.color};font-size:13px;">${p.name}</span><span style="color:#9B8070;font-size:11px;margin-left:6px;">${tAgo(post.createdAt)}</span></div>${dotsSec(post.id,null)}</div>${contentArea}<div style="padding:7px 15px;border-top:1px solid #EDE4D6;"><button class="action-btn" onclick="toggleExp('${post.id}')" style="color:#9B8070;font-size:12px;padding:0;">${replies.length?`◎ ${replies.length} 則回覆 ${exp?'▲':'▼'}`:'◎ 回覆這則'}</button></div>${exp?`<div style="border-top:1px solid #D8C8B4;background:#FAF6F0;">${repliesHtml}<div style="padding:10px 14px;background:#F7F0E8;">${rtR?`<div style="font-size:12px;color:#9B8070;margin-bottom:6px;display:flex;align-items:center;gap:4px;"><span>↩ 回覆 <span style="color:${rtP.color};font-weight:600;">${rtP.name}</span>：「${rtR.content.slice(0,20)}${rtR.content.length>20?'…':''}」</span><button onclick="clearRT('${post.id}')" style="background:none;border:none;cursor:pointer;color:#9B8070;font-size:12px;padding:0 4px;">✕</button></div>`:''}<div style="display:flex;gap:7px;align-items:flex-end;"><textarea id="ri-${post.id}" rows="2" class="f-textarea" style="flex:1;min-width:0;" placeholder="${rtR?`回覆 ${rtP.name}…`:'回覆樓主…'}"></textarea><button onclick="submitReply('${post.id}')" class="primary-btn" style="border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;flex-shrink:0;">送出</button></div></div></div>`:''}</div>`;
+}
+
+function renderPosts(){const el=document.getElementById('post-list');if(!el||!curBoard)return;const bp=posts.filter(p=>p.boardId===curBoard.id);if(!bp.length){el.innerHTML='<div class="empty-msg">這個版塊還沒有任何文章<br>來說點什麼吧 ✦</div>';renderHeader();return;}el.innerHTML=bp.map(renderPostHtml).join('');renderHeader();}
+
+let bTimer=null,bLongFired=false;
+function bLP(id){bLongFired=false;clearTimeout(bTimer);bTimer=setTimeout(()=>{bLongFired=true;startEditBoard(id);},600);}
+function bLPcancel(){clearTimeout(bTimer);}
+function selBoard(id){if(bLongFired){bLongFired=false;return;}if(editingBoard)return;closeDrawer();curBoard=boards.find(b=>b.id===id);expanded.clear();replyTargets={};openMenu=null;renderBoards();renderPosts();}
+function selP(id){curPersona=P.find(p=>p.id===id)||P[0];renderPills();}
+async function toggleExp(id){if(expanded.has(id)){expanded.delete(id);delete replyCache[id];}else{expanded.add(id);replyCache[id]=await loadReplies(id);}renderPosts();}
+function setRT(postId,rId){replyTargets[postId]=rId;if(!expanded.has(postId))expanded.add(postId);renderPosts();setTimeout(()=>{const ta=document.getElementById('ri-'+postId);if(ta){ta.focus();ta.scrollIntoView({behavior:'smooth',block:'nearest'});}},60);}
+function clearRT(postId){replyTargets[postId]=null;renderPosts();setTimeout(()=>{const ta=document.getElementById('ri-'+postId);if(ta)ta.focus();},60);}
+async function submitPost(){const ta=document.getElementById('draft');const c=ta.value.trim();if(!c||!curPersona||!curBoard)return;try{await db.collection('posts').add({boardId:curBoard.id,personaId:curPersona.id,content:c,createdAt:firebase.firestore.FieldValue.serverTimestamp()});ta.value='';}catch(e){console.error(e);}}
+async function submitReply(postId){const ta=document.getElementById('ri-'+postId);if(!ta||!ta.value.trim())return;try{await db.collection('posts').doc(postId).collection('replies').add({personaId:curPersona.id,content:ta.value.trim(),replyToId:replyTargets[postId]||null,createdAt:firebase.firestore.FieldValue.serverTimestamp()});replyTargets[postId]=null;replyCache[postId]=await loadReplies(postId);renderPosts();}catch(e){console.error(e);}}
+
+function toggleDrawer(e){if(e)e.stopPropagation();document.body.classList.toggle('drawer-open');}
+function closeDrawer(){document.body.classList.remove('drawer-open');}
+
+function startEditPost(id){editingPost=id;openMenu=null;renderPosts();}
+async function savePostEdit(id){const ta=document.getElementById('ep-'+id);if(ta&&ta.value.trim()){try{await db.collection('posts').doc(id).update({content:ta.value.trim()});}catch(e){}}editingPost=null;}
+function cancelPostEdit(){editingPost=null;renderPosts();}
+async function deletePost(id){try{const rSnap=await db.collection('posts').doc(id).collection('replies').get();const batch=db.batch();rSnap.docs.forEach(d=>batch.delete(d.ref));batch.delete(db.collection('posts').doc(id));await batch.commit();openMenu=null;delete replyCache[id];expanded.delete(id);}catch(e){console.error(e);}}
+
+function startEditReply(postId,replyId){editingReply={postId,replyId};openMenu=null;renderPosts();}
+async function saveReplyEdit(postId,replyId){const ta=document.getElementById('er-'+replyId);if(ta&&ta.value.trim()){try{await db.collection('posts').doc(postId).collection('replies').doc(replyId).update({content:ta.value.trim()});replyCache[postId]=await loadReplies(postId);}catch(e){}}editingReply=null;renderPosts();}
+function cancelReplyEdit(){editingReply=null;renderPosts();}
+async function deleteReply(postId,replyId){try{await db.collection('posts').doc(postId).collection('replies').doc(replyId).delete();replyCache[postId]=await loadReplies(postId);openMenu=null;renderPosts();}catch(e){console.error(e);}}
+
+function openSettings(e){e.stopPropagation();closeDrawer();const sc=document.getElementById('settings-panel');sc.innerHTML=settingsHtml();sc.style.display='block';}
+function closeSettings(){const sc=document.getElementById('settings-panel');sc.style.display='none';sc.innerHTML='';renderPills();renderBoards();}
+function settingsHtml(){return`<div style="padding:16px 20px;height:100%;box-sizing:border-box;display:flex;flex-direction:column;"><div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #D8C8B4;flex-shrink:0;"><button onclick="closeSettings()" style="background:none;border:1px solid #D8C8B4;border-radius:6px;padding:4px 10px;cursor:pointer;font-family:Georgia,serif;font-size:12px;color:#9B8070;">← 返回</button><span style="font-size:15px;font-weight:600;">身份管理</span><button onclick="addPersona()" class="primary-btn" style="margin-left:auto;border-radius:8px;padding:5px 12px;font-size:12px;">+ 新增</button></div><div style="flex:1;overflow-y:auto;overscroll-behavior:contain;">${P.map(p=>`<div style="background:#fff;border-radius:10px;border:1px solid #D8C8B4;padding:14px 16px;margin-bottom:10px;"><div style="display:flex;align-items:center;gap:12px;">${avH(p,36)}<div style="flex:1;min-width:0;"><label style="font-size:11px;color:#9B8070;display:block;margin-bottom:3px;">名稱</label><input value="${p.name}" onchange="updatePName('${p.id}',this.value)" style="width:100%;box-sizing:border-box;border:1px solid #D8C8B4;border-radius:6px;padding:6px 9px;font-family:Georgia,serif;font-size:14px;background:#FAFAF8;color:#5C4B3A;outline:none;margin-bottom:8px;"/><div style="display:flex;align-items:center;gap:8px;"><label style="font-size:11px;color:#9B8070;">顏色</label><input type="color" value="${p.color}" oninput="updatePColor('${p.id}',this.value)" style="width:40px;height:26px;border:1px solid #D8C8B4;border-radius:5px;padding:1px 2px;cursor:pointer;"/><span style="font-size:11px;color:#9B8070;" id="phex-${p.id}">${p.color}</span></div></div>${P.length>1?`<button onclick="delPersona('${p.id}')" style="align-self:flex-start;background:none;border:1px solid #D8C8B4;border-radius:6px;padding:4px 8px;cursor:pointer;color:#B06060;font-size:12px;flex-shrink:0;">刪除</button>`:''}</div></div>`).join('')}</div></div>`;}
+function addPersona(){const extras=['#B88070','#80A888','#8870B8','#A89050'];P.push({id:'p'+Date.now(),name:'新身份',color:extras[P.length%extras.length]});document.getElementById('settings-panel').innerHTML=settingsHtml();saveSettings();}
+function delPersona(id){if(P.length<=1)return;P=P.filter(p=>p.id!==id);if(curPersona.id===id)curPersona=P[0];document.getElementById('settings-panel').innerHTML=settingsHtml();saveSettings();renderPills();}
+function updatePName(id,val){const p=P.find(x=>x.id===id);if(p&&val.trim()){p.name=val.trim();saveSettings();renderPills();}}
+function updatePColor(id,val){const p=P.find(x=>x.id===id);if(p)p.color=val;const hex=document.getElementById('phex-'+id);if(hex)hex.textContent=val;document.getElementById('settings-panel').innerHTML=settingsHtml();saveSettings();renderPills();}
+
+document.getElementById('post-list').addEventListener('wheel',e=>{e.stopPropagation();},{passive:true});
+</script>
+</body>
+</html>
