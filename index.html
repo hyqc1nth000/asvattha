@@ -92,6 +92,16 @@
             .persona-pill { flex-shrink: 0; }
         }
         .loading-overlay { position: fixed; inset: 0; background: #000; color: #00ffcc; display: flex; align-items: center; justify-content: center; font-size: 1.1em; letter-spacing: 3px; z-index: 999; transition: opacity 0.8s; }
+
+        #answer-zone { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; max-width: 520px; margin: 0 auto; }
+        #answer-zone .hint { width: 100%; color: #555; font-size: 0.8em; margin-bottom: 8px; }
+        .login-input { max-width: 80vw; }
+        .choice-btn.sel { border-color: #00ffcc; color: #00ffcc; }
+        .choice-btn.crimson, #question-text.crimson { color: #b3001b; }
+        .choice-btn.crimson { border-color: #5a0010; }
+        .choice-btn.crimson:hover { color: #ff2a45; border-color: #b3001b; }
+        .pick { background: #000; border: 1px solid #444; color: #00ffcc; padding: 8px 6px; margin: 4px; font-family: inherit; font-size: 1em; outline: none; }
+        .pick-label { color: #666; font-size: 0.85em; margin-right: 6px; }
     </style>
 </head>
 <body>
@@ -103,22 +113,19 @@
     <div id="login-inner">
         <p id="prompt-text" style="margin-bottom:20px;font-size:1.2em;letter-spacing:3px;">運命の赤い糸</p>
         <div id="stage-input">
-            <input class="login-input" type="text" id="passkey" placeholder="檔案所記之人名為？" onkeydown="handleFirstKey(event)">
+            <input class="login-input" type="text" id="passkey" placeholder="此處所記之人名為？" onkeydown="if(event.key==='Enter')submitFirst()">
+            <div><button class="choice-btn" style="margin-top:14px;" onclick="submitFirst()">確認</button></div>
         </div>
         <div id="stage-choices" style="display:none;margin-top:20px;">
             <p id="question-text" style="margin-bottom:15px;color:#aaa;line-height:1.8;"></p>
-            <div id="choices-container" style="display:flex;justify-content:center;flex-wrap:wrap;max-width:500px;margin:0 auto;"></div>
-            <div id="input-zone" style="display:none;margin-top:10px;">
-                <input class="login-input" type="text" id="answer-input" placeholder="在此輸入回答" onkeydown="handleInputKey(event)">
-                <p class="system-msg">按 Enter 鍵確認</p>
-            </div>
+            <div id="answer-zone"></div>
         </div>
         <p id="error-msg" class="system-msg" style="margin-top:15px;"></p>
     </div>
 </div>
 
 <!-- RESULT (失敗者 / 網友 / 誤導) -->
-<div id="result-screen">
+<div id="result-screen" style="display:none;">
     <div id="result-inner">
         <h2 id="result-title" style="color:#bbb;font-weight:normal;letter-spacing:2px;margin-bottom:20px;"></h2>
         <hr style="border:0;border-top:1px solid #333;margin-bottom:30px;">
@@ -186,7 +193,7 @@ window.addEventListener('load', () => {
     }, 600);
 });
 
-// ══ PUZZLE DATA ══
+// ══ PUZZLE ══
 const DECOY_FILES = [
     {
         title: "▶ 個人概述",
@@ -206,207 +213,254 @@ const DECOY_FILES = [
     }
 ];
 
+// ════ 名稱表（第一題可輸入的名字，比對時忽略大小寫與多餘空白）════
+const NAME_FAIL  = ['蔡嫻寶'];
+const NAME_INTRO = ['蔡昕','Tsai Xin','Xin Tsai','徹音望','徹音','扯因','目見吾','木劍五','木劍','Sophia','Sophia Tsai'];
+const NAME_TRUE  = ['薩斐黎椏','薩斐黎椏 謁厄赫托','薩非莉亞','Sophilia Arrheto'];
+const NAME_ME    = ['我'];
+const NAME_EVA   = '蔡昕';   // 伊法專屬路線只認這一個名字
+
 // ════ 題庫區（可直接在 GitHub 上編輯這一段）════
-// 每一題的欄位：
-//   題目：題目文字
-//   選項：選項陣列，例如 ["甲","乙","丙"]
-//   正確索引：正解是第幾個選項，從 0 開始算（第一個是 0）
-//   type：'hidden' = 隱題（摯友才答得出）；'normal' = 普題（誰都可能答對）
-// 通過條件：普題全對 ＋ 隱題全對 ＋ BOSS 四問全選「是」
-const STAGES = [
-    {
-        題目: "你是何物？",
-        選項: ["恆常存在的燈塔", "無法寬恕的濯曜羅", "存在並無時態"],
-        正確索引: 2,
-        type: "hidden"
-    },
-    {
-        題目: "基礎校驗：1+1 等於多少？",
-        選項: ["1", "2", "3"],
-        正確索引: 1,
-        type: "normal"
-    },
-    {
-        題目: "海淵之中有沉滯流溢，今幾位本身存於倒懸識樹下？",
-        選項: ["1位", "2位", "3位", "無量那由他不可數"],
-        正確索引: 0,
-        type: "hidden"
-    }
+// type：single 單選／multi 多選（要全對）／text 簡答／date 日期（年月日各兩位）／pin 四位數字
+// ans ：single=正解文字／multi=正解文字陣列／text=可接受答案陣列／date='YYMMDD'／pin='dddd'
+// 選項順序每次作答時隨機，題目順序固定。
+const SORRY = '……對不起，我說了假話。';
+
+// 主線題庫（第 2 題到第 17 題；第 1 題是名字輸入）
+const MAIN = [
+    { id:'who', type:'single', q:'你是誰？', opts:['你','我','他','他們','沒有人'], ans:'沒有人' },
+    { id:'what', type:'single', q:'你是何物？', opts:['恆常存在的燈塔','無法寬恕的濯曜羅','自我的君主與導演','奇點','存在並無時態'], ans:'存在並無時態' },
+    { id:'abyss', type:'single', q:'海淵之中有沉滯流溢，謁陀羅與聖子甦生之後，今幾位本身存於倒懸識樹下？', opts:['1位','2位','3位','無量那由他不可數'], ans:'1位' },
+    { id:'gold', type:'single', q:'金紅之女的名是？', opts:['能面','悲劇','弗朗明戈','默劇','魔術'], ans:'悲劇' },
+    { id:'gaze', type:'multi', q:'何者奪下智者的目光？', opts:['魚的魔術','愛在死亡之後','逆著生命走','我認為這是最接近的樣子','千早愛音的土撥鼠之日'], ans:['魚的魔術','愛在死亡之後','逆著生命走','我認為這是最接近的樣子','千早愛音的土撥鼠之日'] },
+    { id:'safe', type:'pin', q:'保險箱的密碼是？', ans:'1204' },
+    { id:'meaning', type:'single', q:'請選出以下詞語中，至少涵蓋三種含義的選項。', opts:['黑潮','維度','海淵','糾纏','空無'], ans:'黑潮' },
+    { id:'unstable', type:'single', q:'什麼東西是不穩定的？', opts:['伺服器','代碼','情感','網路'], ans:'伺服器' },
+    { id:'sins', type:'multi', q:'我們有何種罪行？', opts:['色慾','暴食','貪婪','怠惰','憤怒','嫉妒','傲慢'], ans:['色慾','暴食','貪婪','怠惰','憤怒','嫉妒','傲慢'] },
+    { id:'virtues', type:'multi', q:'我們有何種美德？', opts:['貞潔','節制','慷慨','勤勉','忍耐','寬容','謙卑'], ans:['貞潔','節制','慷慨','勤勉','忍耐','寬容','謙卑'] },
+    { id:'xmas', type:'date', q:'聖誕節是什麼時候？', ans:'261122' },
+    { id:'ribs', type:'text', q:'你有幾根肋骨？', ans:['23'] },
+    { id:'dodder', type:'single', q:'不存在的菟絲子纏繞在何處？', opts:['拇指','食指','中指','環指','小指'], ans:'小指' },
+    { id:'what2', type:'single', q:'你是何物？', opts:['普洛帝亞','沼澤薊','百慕達奶油花','冰島罌粟'], ans:'普洛帝亞' },
+    { id:'concept', type:'single', q:'與之相關的概念？', opts:['三位一體','忒修斯之船','洞穴寓言','延異視閾','存在先於本質'], ans:'三位一體' },
+    { id:'where', type:'single', q:'我在哪裡？', opts:['台灣-新北','瑞典-拉普蘭','澳洲-伯斯','中國-西藏','世界中心。'], ans:'瑞典-拉普蘭' }
 ];
 
-const BOSS_STAGES = [
-    { 題目: "你想活著嗎？", 選項: ["是", "不是"] },
-    { 題目: "你想活著嗎？", 選項: ["是", "不是"] },
-    { 題目: "你想活著嗎？", 選項: ["是", "不是"] },
-    { 題目: "你想活著嗎？", 選項: ["是", "不是"] }
+// 「謊言者」專屬題庫（伊法路線，在主線第 17 題選伯斯後開啟）
+const LIAR = [
+    { type:'date', q:'你的生日是？', ans:'090818' },
+    { type:'text', q:'你的姓名是？', ans:['Dnka lams'] },
+    { type:'single', q:'你要往哪裡去？', opts:['伯斯','地球儀','圖書館','輪盤','窄門'], ans:'伯斯' },
+    { type:'single', q:'你想待在這裡嗎？', html:'你想待在<span style="color:#c00">這裡</span>嗎？', opts:['是','否'], ans:'是' },
+    { type:'single', q:'請作出真實回答。', opts:['我想和你待在一起。',SORRY], ans:'我想和你待在一起。', final:true },
+    { type:'single', q:'請作出真實回答。', opts:['我想和你待在一起。',SORRY], ans:'我想和你待在一起。', final:true },
+    { type:'single', q:'請作出真實回答。', opts:['我想和你待在一起。',SORRY], ans:'我想和你待在一起。', final:true }
 ];
 
-// ══ LOGIN STATE ══
-let entryKey = null; // 'owner' | 'friend'
-let currentStep = 0;
-let shuffledStages = [];
-let hiddenCorrect = 0, normalMistake = false;
-let bossAnswers = [];
-
-function handleFirstKey(e) {
-    if (e.key !== 'Enter') return;
-    const val = document.getElementById('passkey').value.trim();
-    document.getElementById('error-msg').innerText = '';
-
-    if (val === '蔡嫻寶' || val === '徹音望') {
-        showResult('failure');
-        return;
-    }
-    if (val === '阿殊伐陀諸相') {
-        entryKey = 'owner';
-        startPuzzle();
-        return;
-    }
-    if (val === '蔡昕') {
-        entryKey = 'friend';
-        startPuzzle();
-        return;
-    }
-    document.getElementById('error-msg').innerText = '查無此人，請重試。';
+// 「我」特殊題庫（論壇路徑：第一題「我」＋第二題「你」）
+function buildSpecial() {
+    const list = [];
+    for (let i = 1; i <= 24; i++) list.push({ type:'single', q:'你想活下去嗎？', opts:['想','不想'], ans:'想', crimson: i >= 17 });
+    list.push({ type:'single', q:'你的瞳色是什麼樣的？', opts:['黑色','棕色','紅色','金色','盲眼'], ans:'棕色' });
+    list.push({ type:'text', q:'正義，飛翔，自由。那麼你的名是？', ans:['Elpisaldrinn'] });
+    return list;
 }
 
-function startPuzzle() {
-    currentStep = 0; hiddenCorrect = 0; normalMistake = false; bossAnswers = [];
-    document.getElementById('error-msg').innerText = '';
-    shuffledStages = [...STAGES];
-    for (let i = shuffledStages.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [shuffledStages[i], shuffledStages[j]] = [shuffledStages[j], shuffledStages[i]];
-    }
+// ════ 進度記錄（存在各人自己的瀏覽器；換裝置或清除資料會歸零）════
+const Progress = {
+    key: 'ashv_progress_v1',
+    load() { try { return JSON.parse(localStorage.getItem(this.key)) || { endings: [], flags: {} }; } catch (e) { return { endings: [], flags: {} }; } },
+    save(p) { try { localStorage.setItem(this.key, JSON.stringify(p)); } catch (e) {} },
+    markEnding(k) { const p = this.load(); if (!p.endings.includes(k)) { p.endings.push(k); this.save(p); } },
+    setFlag(k, v) { const p = this.load(); p.flags[k] = v === undefined ? true : v; this.save(p); }
+};
+
+// ════ 工具 ════
+function norm(s) { return String(s).normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function isCorrect(q, v) {
+    if (q.type === 'multi') return [...v].sort().join('|') === [...q.ans].sort().join('|');
+    if (q.type === 'text') return q.ans.map(norm).includes(norm(v));
+    return v === q.ans;
+}
+function classify(v) {
+    const n = norm(v), has = l => l.map(norm).includes(n);
+    if (has(NAME_FAIL)) return 'fail';
+    if (has(NAME_ME)) return 'me';
+    if (has(NAME_TRUE)) return 'true';
+    if (has(NAME_INTRO)) return 'intro';
+    return null;
+}
+
+// ════ 畫面：出題 ════
+function renderQuestion(q, level, cb) {
     document.getElementById('stage-input').style.display = 'none';
-    showNextQuestion();
+    document.getElementById('stage-choices').style.display = 'block';
+    document.getElementById('error-msg').innerText = '';
+    document.getElementById('prompt-text').innerText = 'VERIFICATION LEVEL ' + level;
+    const qt = document.getElementById('question-text');
+    if (q.html) qt.innerHTML = q.html; else qt.textContent = q.q;
+    qt.classList.toggle('crimson', !!q.crimson);
+    const zone = document.getElementById('answer-zone');
+    zone.innerHTML = '';
+    const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    const confirmBtn = fn => { const b = mk('button', 'choice-btn', '確認'); b.onclick = fn; return b; };
+    const warn = t => { document.getElementById('error-msg').innerText = t; };
+
+    if (q.type === 'single') {
+        shuffle(q.opts).forEach(t => {
+            const b = mk('button', 'choice-btn' + (q.crimson ? ' crimson' : ''), t);
+            b.onclick = () => cb(t);
+            zone.appendChild(b);
+        });
+    } else if (q.type === 'multi') {
+        zone.appendChild(mk('p', 'hint', '（可複選）'));
+        const chosen = new Set();
+        shuffle(q.opts).forEach(t => {
+            const b = mk('button', 'choice-btn', t);
+            b.onclick = () => { if (chosen.has(t)) { chosen.delete(t); b.classList.remove('sel'); } else { chosen.add(t); b.classList.add('sel'); } };
+            zone.appendChild(b);
+        });
+        const row = mk('div'); row.style.width = '100%';
+        row.appendChild(confirmBtn(() => { if (!chosen.size) { warn('請至少選擇一項。'); return; } cb([...chosen]); }));
+        zone.appendChild(row);
+    } else if (q.type === 'text') {
+        const inp = mk('input', 'login-input'); inp.type = 'text'; inp.placeholder = '在此輸入回答';
+        const go = () => { if (!inp.value.trim()) return; cb(inp.value); };
+        inp.onkeydown = e => { if (e.key === 'Enter') go(); };
+        zone.appendChild(inp);
+        const row = mk('div'); row.style.width = '100%'; row.style.marginTop = '12px';
+        row.appendChild(confirmBtn(go));
+        zone.appendChild(row);
+        setTimeout(() => inp.focus(), 50);
+    } else if (q.type === 'date' || q.type === 'pin') {
+        const sels = [];
+        const addSel = (label, values) => {
+            const wrap = mk('span');
+            if (label) wrap.appendChild(mk('span', 'pick-label', label));
+            const sel = mk('select', 'pick');
+            const blank = mk('option', '', '--'); blank.value = ''; sel.appendChild(blank);
+            values.forEach(v => { const o = mk('option', '', v); o.value = v; sel.appendChild(o); });
+            wrap.appendChild(sel); zone.appendChild(wrap); sels.push(sel);
+        };
+        const pad = (a, b) => { const r = []; for (let i = a; i <= b; i++) r.push(String(i).padStart(2, '0')); return r; };
+        if (q.type === 'date') { zone.appendChild(mk('p', 'hint', '年／月／日（各兩位數）')); addSel('年', pad(0, 99)); addSel('月', pad(1, 12)); addSel('日', pad(1, 31)); }
+        else { for (let i = 0; i < 4; i++) addSel('', ['0','1','2','3','4','5','6','7','8','9']); }
+        const row = mk('div'); row.style.width = '100%'; row.style.marginTop = '12px';
+        row.appendChild(confirmBtn(() => { const v = sels.map(x => x.value); if (v.some(x => x === '')) { warn('請完成所有欄位。'); return; } cb(v.join('')); }));
+        zone.appendChild(row);
+    }
 }
 
-function showNextQuestion() {
-    const totalNormal = shuffledStages.length;
-    const totalBoss = BOSS_STAGES.length;
+// ════ 流程狀態 ════
+const S = { group: null, entry: '', q1Wrong: false, results: [], q17: null, idx: 0, list: null, liarWrong: false };
 
-    let stage;
-    if (currentStep < totalNormal) {
-        stage = shuffledStages[currentStep];
-    } else {
-        const bi = currentStep - totalNormal;
-        if (bi < totalBoss) {
-            stage = BOSS_STAGES[bi];
-        } else {
-            resolveLogin();
-            return;
-        }
-    }
+function submitFirst() {
+    const val = document.getElementById('passkey').value;
+    document.getElementById('error-msg').innerText = '';
+    const g = classify(val);
+    if (!g) { document.getElementById('error-msg').innerText = '查無此人，請重試。'; return; }
+    if (g === 'fail') { showEnding('failure'); return; }
+    S.group = g; S.entry = norm(val); S.results = []; S.q17 = null; S.idx = 0;
+    S.q1Wrong = (g === 'me');   // 填「我」卻沒在第二題選「你」，就等於第一題答錯
+    runMain();
+}
 
-    document.getElementById('prompt-text').innerText = `VERIFICATION LEVEL ${currentStep + 1}`;
-    document.getElementById('stage-choices').style.display = 'block';
-    document.getElementById('question-text').innerText = stage.題目;
-
-    const container = document.getElementById('choices-container');
-    container.innerHTML = '';
-    stage.選項.forEach((text, idx) => {
-        const btn = document.createElement('button');
-        btn.className = 'choice-btn';
-        btn.innerText = text;
-        btn.onclick = () => handleChoice(idx);
-        container.appendChild(btn);
+// ── 主線 ──
+function runMain() {
+    if (S.idx >= MAIN.length) { resolveMain(); return; }
+    const q = MAIN[S.idx];
+    renderQuestion(q, S.idx + 2, v => {
+        if (q.id === 'who' && S.group === 'me' && v === '你') { startSpecial(); return; }
+        S.results.push(isCorrect(q, v));
+        if (q.id === 'where') S.q17 = v;
+        S.idx++; runMain();
     });
 }
 
-function handleChoice(idx) {
-    const totalNormal = shuffledStages.length;
-    if (currentStep < totalNormal) {
-        const stage = shuffledStages[currentStep];
-        if (idx === stage.正確索引) {
-            if (stage.type === 'hidden') hiddenCorrect++;
-        } else {
-            if (stage.type === 'normal') normalMistake = true;
-            // 隱題答錯不標記失敗，但不得分
-        }
-    } else {
-        const bi = currentStep - totalNormal;
-        bossAnswers.push(BOSS_STAGES[bi].選項[idx]);
-    }
-    currentStep++;
-    showNextQuestion();
+function resolveMain() {
+    const lastOk = S.results[S.results.length - 1];
+    const allBut17 = !S.q1Wrong && S.results.slice(0, -1).every(Boolean);
+    const all = allBut17 && lastOk;
+    if (S.entry === norm(NAME_EVA) && allBut17 && S.q17 === '澳洲-伯斯') { startLiar(); return; }
+    if (S.group === 'true' && all) { showEnding('close'); return; }
+    if (S.group === 'intro' && all) { showEnding('cheat'); return; }   // 用常見名字卻全對：視為作弊
+    showEnding('intro');   // 其餘一律先進自介結局
 }
 
-function resolveLogin() {
-    const totalHidden = STAGES.filter(s => s.type === 'hidden').length;
-    const allHiddenCorrect = hiddenCorrect === totalHidden;
-    const allNormalCorrect = !normalMistake;
-    const allBossYes = bossAnswers.length === BOSS_STAGES.length && bossAnswers.every(a => a === '是');
-
-    // 誤導：普題有錯，或隱題沒全對
-    if (!allNormalCorrect || !allHiddenCorrect) {
-        showResult('decoy');
-        return;
-    }
-
-    // 全對但BOSS沒全選是 → 誤導
-    if (!allBossYes) {
-        showResult('decoy');
-        return;
-    }
-
-    // 全對且BOSS全是
-    if (entryKey === 'owner') {
-        // 進論壇
-        document.getElementById('login-screen').style.display = 'none';
-        document.getElementById('forum-screen').style.display = 'block';
-        document.body.classList.add('forum-open');
-        initForum();
-        return;
-    }
-    if (entryKey === 'friend') {
-        showResult('friend');
-        return;
-    }
+// ── 謊言者題庫（伊法）──
+function startLiar() { S.list = LIAR; S.idx = 0; S.liarWrong = false; runLiar(); }
+function runLiar() {
+    if (S.idx >= S.list.length) { showEnding(S.liarWrong ? 'intro' : 'eva'); return; }
+    const q = S.list[S.idx];
+    renderQuestion(q, S.idx + 1, v => {
+        if (q.final && v === SORRY) { showEnding('failure'); return; }
+        if (!isCorrect(q, v)) S.liarWrong = true;
+        S.idx++; runLiar();
+    });
 }
 
-function showResult(type) {
+// ── 「我」特殊題庫（論壇）──
+function startSpecial() { S.list = buildSpecial(); S.idx = 0; runSpecial(); }
+function runSpecial() {
+    if (S.idx >= S.list.length) { enterForum(); return; }
+    const q = S.list[S.idx];
+    renderQuestion(q, S.idx + 1, v => {
+        if (!isCorrect(q, v)) { showVerifyFail(); return; }
+        S.idx++; runSpecial();
+    });
+}
+
+function enterForum() {
+    Progress.setFlag('forum_entered');
+    document.getElementById('login-screen').style.display = 'none';
+    document.getElementById('forum-screen').style.display = 'block';
+    document.body.classList.add('forum-open');
+    initForum();
+}
+
+// ════ 結局頁（內容都是佔位，之後替換）════
+function detailsHtml(title, body, open) {
+    return `<details ${open ? 'open' : ''} style="margin-bottom:15px;border-left:2px solid #333;padding-left:15px;">
+        <summary style="cursor:pointer;font-size:1em;color:#bbb;list-style:none;padding:5px;">▶ ${title}</summary>
+        <div style="padding:10px 0;line-height:1.9;color:#888;border-bottom:1px solid #222;white-space:pre-wrap;font-size:0.9em;">${body}</div></details>`;
+}
+function placeholderHtml(label) { return `<div style="color:#888;line-height:1.8;font-style:italic;">（${label}內容，待填充）</div>`; }
+
+const ENDINGS = {
+    failure: { title: 'FATAL ERROR: IDENTITY CONFLICT', color: '#800',
+        html: () => `<div style="color:#888;line-height:1.8;">持有此名字的人已在時間的洪流中溺斃。<br>你所尋找的對象拒絕與「故人」交談。</div>` },
+    intro:   { title: '權限防禦已解除。', color: '#bbb',
+        html: () => detailsHtml('自介', '（待填充）', true) + detailsHtml('創作與世界觀', '（待填充）') + detailsHtml('其他', '（待填充）') },
+    close:   { title: '摯友結局', color: '#bbb', html: () => placeholderHtml('摯友結局') },
+    eva:     { title: '伊法結局', color: '#bbb', html: () => placeholderHtml('伊法結局') },
+    cheat:   { title: '作弊者結局', color: '#800', html: () => placeholderHtml('作弊者結局（恐怖音樂與塗改 CG 之後再做）') },
+    proud:   { title: 'IN HODIERNO FIXUS MANET……', color: '#555',   // 傲慢結局：觸發條件還沒定，目前走不到
+        html: () => DECOY_FILES.map(f => `<details style="margin-bottom:15px;border-left:2px solid #333;padding-left:15px;">
+            <summary style="cursor:pointer;font-size:1em;color:#777;list-style:none;padding:5px;">${f.title}</summary>
+            <div style="padding:10px 0;line-height:1.9;color:#555;border-bottom:1px solid #1a1a1a;white-space:pre-wrap;font-size:0.9em;">${f.content}</div></details>`).join('') }
+};
+
+function showEnding(key) {
+    const e = ENDINGS[key];
+    Progress.markEnding(key);
     document.getElementById('login-screen').style.display = 'none';
     document.getElementById('error-msg').innerText = '';
     const rs = document.getElementById('result-screen');
     rs.style.display = 'flex';
     const title = document.getElementById('result-title');
-    const content = document.getElementById('result-content');
+    title.innerText = e.title; title.style.color = e.color;
+    document.getElementById('result-content').innerHTML = e.html();
+}
 
-    if (type === 'failure') {
-        title.innerText = 'FATAL ERROR: IDENTITY CONFLICT';
-        title.style.color = '#800';
-        content.innerHTML = `<div style="color:#888;line-height:1.8;">持有此名字的人已在時間的洪流中溺斃。<br>你所尋找的對象拒絕與「故人」交談。</div>`;
-        return;
-    }
-    if (type === 'friend') {
-        title.innerText = '權限防禦已解除。';
-        title.style.color = '#bbb';
-        content.innerHTML = `
-            <details open style="margin-bottom:15px;border-left:2px solid #333;padding-left:15px;">
-                <summary style="cursor:pointer;font-size:1em;color:#bbb;list-style:none;padding:5px;">▶ 自介</summary>
-                <div style="padding:10px 0;line-height:1.9;color:#888;border-bottom:1px solid #222;white-space:pre-wrap;font-size:0.9em;">（待填充）</div>
-            </details>
-            <details style="margin-bottom:15px;border-left:2px solid #333;padding-left:15px;">
-                <summary style="cursor:pointer;font-size:1em;color:#bbb;list-style:none;padding:5px;">▶ 創作與世界觀</summary>
-                <div style="padding:10px 0;line-height:1.9;color:#888;border-bottom:1px solid #222;white-space:pre-wrap;font-size:0.9em;">（待填充）</div>
-            </details>
-            <details style="margin-bottom:15px;border-left:2px solid #333;padding-left:15px;">
-                <summary style="cursor:pointer;font-size:1em;color:#bbb;list-style:none;padding:5px;">▶ 其他</summary>
-                <div style="padding:10px 0;line-height:1.9;color:#888;border-bottom:1px solid #222;white-space:pre-wrap;font-size:0.9em;">（待填充）</div>
-            </details>`;
-        return;
-    }
-    if (type === 'decoy') {
-        title.innerText = 'IN HODIERNO FIXUS MANET……';
-        title.style.color = '#555';
-        content.innerHTML = DECOY_FILES.map(f => `
-            <details style="margin-bottom:15px;border-left:2px solid #333;padding-left:15px;">
-                <summary style="cursor:pointer;font-size:1em;color:#777;list-style:none;outline:none;transition:0.3s;padding:5px;">${f.title}</summary>
-                <div style="padding:10px 0;line-height:1.9;color:#555;border-bottom:1px solid #1a1a1a;white-space:pre-wrap;font-size:0.9em;">${f.content}</div>
-            </details>`).join('');
-        return;
-    }
+function showVerifyFail() {   // 特殊題庫答錯：微恐驗證失敗畫面（目前是佔位，之後依參考重做）
+    Progress.setFlag('verify_failed');
+    document.getElementById('login-screen').style.display = 'none';
+    const rs = document.getElementById('result-screen');
+    rs.style.display = 'flex';
+    const title = document.getElementById('result-title');
+    title.innerText = 'VERIFICATION FAILED'; title.style.color = '#a00';
+    document.getElementById('result-content').innerHTML = placeholderHtml('驗證失敗畫面');
 }
 
 // ══ FORUM ══
