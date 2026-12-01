@@ -20,7 +20,8 @@
         .login-input {
             background: #000; border: 1px solid #444; color: #00ffcc;
             padding: 10px; text-align: center; outline: none;
-            letter-spacing: 2px; width: 280px; font-size: 1em; font-family: inherit;
+            letter-spacing: 1px; width: 280px; font-size: 14px; font-family: inherit;
+        }.login-input::placeholder { font-size: 0.8em; letter-spacing: 0; 
         }
         .choice-btn {
             background: #000; border: 1px solid #444; color: #888;
@@ -102,19 +103,42 @@
         .choice-btn.crimson:hover { color: #ff2a45; border-color: #b3001b; }
         .pick { background: #000; border: 1px solid #444; color: #00ffcc; padding: 8px 6px; margin: 4px; font-family: inherit; font-size: 1em; outline: none; }
         .pick-label { color: #666; font-size: 0.85em; margin-right: 6px; }
+
+        /* ── STORY（直接切換，沒有任何轉場動畫）── */
+        #story-screen { display: none; position: fixed; inset: 0; background: #000; color: #19e6b8; z-index: 60; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; font-family: "Microsoft JhengHei", sans-serif; }
+        #story-body { position: absolute; inset: 0; }
+        .s-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 7vw 14vh; text-align: center; }
+        .s-line { font-size: clamp(17px, 4.4vw, 17px); line-height: 1.9; max-width: 640px; white-space: pre-wrap; color: #19e6b8; }
+        .s-line.s-narr { color: #19e6b8; }     /* 旁白（你）— 之後想讓兩種聲音長得不一樣，改這兩行 */
+        .s-line.s-player { color: #19e6b8; }   /* 玩家（我） */
+        .s-line.s-meta { color: #555; font-size: 0.85em; }
+        .s-opts { margin-top: 36px; display: flex; flex-wrap: wrap; justify-content: center; }
+        .s-ask { margin-top: 28px; }
+        .s-photo { position: absolute; inset: 0; background: #000; display: flex; align-items: center; justify-content: center; }
+        .s-photo img { width: 100%; height: 100%; object-fit: cover; }
+        .s-photo .ph { color: #555; font-size: 0.95em; letter-spacing: 2px; text-align: center; line-height: 2; background: radial-gradient(ellipse at center, #1c1c1c 0%, #000 75%); width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+
+        .s-box { position: absolute; left: 50%; bottom: 9vh; transform: translateX(-50%); border: 1px dashed #666; color: #888; padding: 8px 18px; font-size: 0.85em; letter-spacing: 2px; white-space: nowrap; }
+        .s-photo { overflow: hidden; }
+        .s-hot { position: absolute; border: 2px dashed #e8e8e8; border-radius: 50%; transform: translate(-50%, -50%); display: none; align-items: flex-end; justify-content: center; pointer-events: none; }
+        .s-hot span { font-size: 34px; transform: translateY(70%); filter: drop-shadow(0 0 3px #000); }
     </style>
 </head>
 <body>
 
-<div class="loading-overlay" id="loader">正在連線…</div>
+<div class="loading-overlay" id="loader">正在連接⋯⋯</div>
+
+<!-- STORY：文字＋照片劇情播放器 -->
+<div id="story-screen"><div id="story-body"></div></div>
 
 <!-- LOGIN -->
 <div id="login-screen" style="display:none;">
     <div id="login-inner">
-        <p id="prompt-text" style="margin-bottom:20px;font-size:1.2em;letter-spacing:3px;">METAMORPHOSIS IN THE THALASSA</p>
+        <p id="prompt-text" style="margin-bottom:17px;font-size:1.2em;letter-spacing:3px;">■■■■■■■■’s METAMORPHOSIS IN THE THALASSA</p>
         <div id="stage-input">
-            <input class="login-input" type="text" id="passkey" placeholder="此處所記之人名為？" onkeydown="if(event.key==='Enter')submitFirst()">
-            <div><button class="choice-btn" style="margin-top:14px;" onclick="submitFirst()">確認</button></div>
+            <p style="margin-bottom:15px;color:#aaa;line-height:1.8;">此處所記之人名為？</p>
+            <input class="login-input" type="text" id="passkey" placeholder="輸入你要查詢的人名" onkeydown="if(event.key==='Enter')submitFirst()">
+            <div><button class="choice-btn" style="margin-top:10px;" onclick="submitFirst()">確認</button></div>
         </div>
         <div id="stage-choices" style="display:none;margin-top:20px;">
             <p id="question-text" style="margin-bottom:15px;color:#aaa;line-height:1.8;"></p>
@@ -178,8 +202,8 @@ const firebaseConfig = {
     messagingSenderId: "492956830767",
     appId: "1:492956830767:web:05f80b57108dca08ae0ada"
 };
-firebase.initializeApp(firebaseConfig);
-const db = firebase.firestore();
+let db = null;
+try { firebase.initializeApp(firebaseConfig); db = firebase.firestore(); } catch (e) { console.error('Firebase 載入失敗（謎題仍可使用，論壇需要網路）', e); }
 
 window.addEventListener('load', () => {
     setTimeout(() => {
@@ -229,10 +253,10 @@ const SORRY = '……對不起，我說了假話。';
 // 主線題庫（第 2 題到第 17 題；第 1 題是名字輸入）
 const MAIN = [
     { id:'who', type:'single', q:'你是誰？', opts:['你','我','他','他們','沒有人'], ans:'沒有人' },
+    { id:'gaze', type:'multi', q:'何者奪下■■的目光？', opts:['魚的魔術','愛在死亡之後','逆著生命走','我認為這是最接近的樣子','千早愛音的土撥鼠之日'], ans:['魚的魔術','愛在死亡之後','逆著生命走','我認為這是最接近的樣子','千早愛音的土撥鼠之日'] },
     { id:'what', type:'single', q:'你是何物？', opts:['恆常存在的燈塔','無法寬恕的濯曜羅','自我的君主與導演','奇點','存在並無時態'], ans:'存在並無時態' },
     { id:'abyss', type:'single', q:'海淵之中有沉滯流溢，謁陀羅與聖子甦生之後，今幾位本身存於倒懸識樹下？', opts:['1位','2位','3位','無量那由他不可數'], ans:'1位' },
     { id:'gold', type:'single', q:'金紅之女的名是？', opts:['能面','悲劇','弗朗明戈','默劇','魔術'], ans:'悲劇' },
-    { id:'gaze', type:'multi', q:'何者奪下智者的目光？', opts:['魚的魔術','愛在死亡之後','逆著生命走','我認為這是最接近的樣子','千早愛音的土撥鼠之日'], ans:['魚的魔術','愛在死亡之後','逆著生命走','我認為這是最接近的樣子','千早愛音的土撥鼠之日'] },
     { id:'safe', type:'pin', q:'保險箱的密碼是？', ans:'1204' },
     { id:'meaning', type:'single', q:'請選出以下詞語中，至少涵蓋三種含義的選項。', opts:['黑潮','維度','海淵','糾纏','空無'], ans:'黑潮' },
     { id:'unstable', type:'single', q:'什麼東西是不穩定的？', opts:['伺服器','代碼','情感','網路'], ans:'伺服器' },
@@ -371,7 +395,13 @@ function runMain() {
     if (S.idx >= MAIN.length) { resolveMain(); return; }
     const q = MAIN[S.idx];
     renderQuestion(q, S.idx + 2, v => {
-        if (q.id === 'who' && S.group === 'me' && v === '你') { startSpecial(); return; }
+        if (q.id === 'who') {   // 文案節點1：無論前面選了什麼，這裡一定會看到
+            S.whoAns = v;
+            if (!(S.group === 'me' && v === '你')) S.results.push(isCorrect(q, v));
+            S.idx++;
+            Story.play('wake');
+            return;
+        }
         S.results.push(isCorrect(q, v));
         if (q.id === 'where') S.q17 = v;
         S.idx++; runMain();
@@ -462,6 +492,109 @@ function showVerifyFail() {   // 特殊題庫答錯：微恐驗證失敗畫面�
     title.innerText = 'VERIFICATION FAILED'; title.style.color = '#a00';
     document.getElementById('result-content').innerHTML = placeholderHtml('驗證失敗畫面');
 }
+
+// ══ STORY：文字＋照片劇情播放器 ══
+// 規則：所有畫面「點一下就直接換下一張」，沒有任何轉場。
+// 節點種類：
+//   text   文案。who：narr 旁白（你）／player 玩家（我）；hint 底部虛線灰框提示；audio 同時播放的音訊
+//   black  黑屏。auto：幾毫秒後自動前進（也可點擊）
+//   photo  整頁照片。src 圖片、label 找不到圖時的佔位字、audio 音訊、clue（true＝有關伏筆）
+//          hot：{x,y,r}（0~1，相對畫面寬高；r 相對寬度）→ 只有點到這個圈才前進；hintAfter 毫秒後顯示虛線圓圈＋手指
+//   call   結束劇情，呼叫函式 fn
+// 音訊檔找不到會直接略過，不會壞掉。
+
+// ════ 劇本區（之後只要改這一段的文案）════
+const SCRIPT = {
+    wake: [
+        { t:'text',  who:'narr', text:'回答錯誤，您的檔案已被鎖定，請24小時後再重試。', hint:'請點擊畫面任一處。' },
+        { t:'black', auto:1000 },
+        { t:'photo', src:'photos/alarm.jpg', audio:'audio/alarm.mp3', clue:false,
+          label:'（鬧鐘・顯示 24:00）\n＜機械提示音：現在是，2043年，11月22日，晚間24點00分。＞' },
+        { t:'photo', src:'photos/laptop_on.jpg', clue:false, label:'（開機的筆記本電腦）\n點擊電腦的位置',
+          hot:{ x:0.5, y:0.55, r:0.2 }, hintAfter:15000 },
+        { t:'photo', src:'photos/laptop_off.jpg', clue:false, label:'（闔上的筆記本電腦）' },
+        { t:'photo', src:'photos/room.jpg', clue:false, label:'（房間，窗戶外面是拉普蘭的黑夜）' },
+        { t:'text',  who:'player', text:'你好。', audio:'audio/line01.mp3' },
+        { t:'text',  who:'player', text:'我是……抱歉，我不知道我的名字，應該說我什麼都不記得了，嗯，完全的、什麼都不記得了。我的大腦皮層現在也許平滑的像果凍。', audio:'audio/line02.mp3' },
+        { t:'text',  who:'player', text:'我似乎被永遠地留住了，\n在這裡，在這一日。', audio:'audio/line03.mp3' },
+        { t:'text',  who:'player', text:'無論多少次、無論怎麼樣嘗試，\n每當我吃了麥當勞，我都會重新在這一日睜眼。', audio:'audio/line04.mp3' },
+        { t:'text',  who:'player', text:'我想逃離，我真的想要逃離，逃離這一切，\n我已經數不清我多久沒看見太陽了，\n再繼續待在這寒冷的永夜裡的話，我大概會變成一顆花椰菜吧。\n但我的腦中一片空白，我不懂這是為什麼，我想要找到答案，不，我必須找到答案，我不想吃這裡的飯，至少我不想吃這個料理。', audio:'audio/line05.mp3' },
+        { t:'text',  who:'player', text:'無論是誰都好，如果你能聽到——', audio:'audio/line06.mp3' },
+        { t:'text',  who:'narr',  text:'錄音機內部驟然爆出火花，\n你輕車熟路的在火花蔓延的前一秒拔下插頭，連機帶線的把它扔出了窗外。' },
+        { t:'text',  who:'narr',  text:'毫無意義的■■，又開始了。' },
+        { t:'call',  fn:'afterWake' }
+    ]
+};
+
+// 劇情結束後回到答題
+function afterWake() {
+    Story.hide();
+    document.getElementById('login-screen').style.display = 'flex';
+    if (S.group === 'me' && S.whoAns === '你') { startSpecial(); return; }
+    runMain();
+}
+
+// ════ 播放器 ════
+const Story = {
+    scene: null, idx: 0, shownAt: 0, timers: [], audio: null,
+    play(name) {
+        this.scene = SCRIPT[name]; this.idx = 0;
+        document.getElementById('login-screen').style.display = 'none';
+        document.getElementById('story-screen').style.display = 'block';
+        this.render();
+    },
+    hide() { this.clear(); document.getElementById('story-screen').style.display = 'none'; },
+    clear() { this.timers.forEach(clearTimeout); this.timers = []; if (this.audio) { try { this.audio.pause(); } catch (e) {} this.audio = null; } },
+    next() { this.idx++; this.render(); },
+    render() {
+        this.clear();
+        const n = this.scene[this.idx];
+        const box = document.getElementById('story-body');
+        box.innerHTML = ''; this.shownAt = Date.now();
+        const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+        if (n.t === 'call') { window[n.fn](); return; }
+        if (n.audio) { try { const a = new Audio(n.audio); a.onerror = () => {}; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); this.audio = a; } catch (e) {} }
+        if (n.t === 'black') {
+            if (n.auto) this.timers.push(setTimeout(() => this.next(), n.auto));
+            return;
+        }
+        if (n.t === 'photo') {
+            const wrap = mk('div', 's-photo');
+            const ph = () => { wrap.querySelectorAll('img').forEach(i => i.remove()); if (!wrap.querySelector('.ph')) wrap.appendChild(mk('div', 'ph', n.label || '（照片佔位）')); };
+            if (n.src) { const img = new Image(); img.alt = ''; img.draggable = false; img.onerror = ph; img.src = n.src; wrap.appendChild(img); } else ph();
+            wrap.dataset.clue = n.clue ? '1' : '0';
+            if (n.hot) {
+                const hot = mk('div', 's-hot'); hot.appendChild(mk('span', '', '👆'));
+                const sz = n.hot.r * 200;   // 直徑（占寬度百分比）
+                hot.style.left = (n.hot.x * 100) + '%'; hot.style.top = (n.hot.y * 100) + '%';
+                hot.style.width = sz + 'vw'; hot.style.height = sz + 'vw'; hot.style.maxWidth = (n.hot.r * 2 * 1000) + 'px'; hot.style.maxHeight = hot.style.maxWidth;
+                wrap.appendChild(hot);
+                if (n.hintAfter) this.timers.push(setTimeout(() => { hot.style.display = 'flex'; }, n.hintAfter));
+            }
+            box.appendChild(wrap); return;
+        }
+        const wrap = mk('div', 's-wrap');
+        wrap.appendChild(mk('p', 's-line s-' + (n.who || 'narr'), n.text));
+        if (n.hint) wrap.appendChild(mk('div', 's-box', n.hint));
+        box.appendChild(wrap);
+    },
+    advanceByClick(e) {
+        if (Date.now() - this.shownAt < 180) return;   // 防止連點跳過
+        const n = this.scene && this.scene[this.idx]; if (!n) return;
+        if (n.t === 'photo' && n.hot) {
+            const r = document.getElementById('story-screen').getBoundingClientRect();
+            const cx = r.left + n.hot.x * r.width, cy = r.top + n.hot.y * r.height, rad = n.hot.r * r.width;
+            if (e.clientX === undefined) return;   // 鍵盤不能代替點擊圓圈
+            if (Math.hypot(e.clientX - cx, e.clientY - cy) > rad) return;
+        }
+        if (n.t === 'text' || n.t === 'photo' || n.t === 'black') this.next();
+    }
+};
+document.getElementById('story-screen').addEventListener('click', e => Story.advanceByClick(e));
+document.addEventListener('keydown', e => {
+    if (document.getElementById('story-screen').style.display !== 'block') return;
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); Story.advanceByClick({ target: document.body }); }
+});
 
 // ══ FORUM ══
 const DEFAULT_PERSONAS = [
